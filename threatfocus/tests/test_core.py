@@ -14,12 +14,26 @@ def _raises(fn, exc=ValueError):
 def _t():
     return threatfocus.ThreatFocus(5.0, 0.1)
 
+
+def _seq(*steps):
+    """在同一个 ThreatFocus 实例上依次执行 (t, name, v) 更新。
+
+    下面的状态类用例必须绑定同一个实例；旧写法在元组里对每一段都调用
+    一次 ``_t()``，最后取到的是全新实例的 ``target()``（恒为 None），
+    导致 hyst/switch/expire/target 四个场景实际没有验证任何状态。
+    """
+    tf = _t()
+    for t, name, v in steps:
+        tf.update(t, name, v)
+    return tf
+
+
 CASES = [
     ("update", lambda: isinstance(_t().update(0.0, 'a', 10.0), bool)),
-    ("target", lambda: (_t().update(0.0, 'a', 10.0), _t().target())[1] == 'a'),
-    ("hyst", lambda: (_t().update(0.0, 'a', 10.0), _t().update(1.0, 'b', 10.5), _t().target())[2] == 'a'),
-    ("switch", lambda: (_t().update(0.0, 'a', 10.0), _t().update(1.0, 'b', 12.0), _t().target())[2] == 'b'),
-    ("expire", lambda: (_t().update(0.0, 'a', 10.0), _t().update(99.0, 'b', 1.0), _t().target())[2] == 'b'),
+    ("target", lambda: _seq((0.0, 'a', 10.0)).target() == 'a'),
+    ("hyst", lambda: _seq((0.0, 'a', 10.0), (1.0, 'b', 10.5)).target() == 'a'),
+    ("switch", lambda: _seq((0.0, 'a', 10.0), (1.0, 'b', 12.0)).target() == 'b'),
+    ("expire", lambda: _seq((0.0, 'a', 10.0), (99.0, 'b', 1.0)).target() == 'b'),
     ("bad_window", lambda: _raises(lambda: threatfocus.ThreatFocus(0.0, 0.1))),
     ("bad_hyst", lambda: _raises(lambda: threatfocus.ThreatFocus(5.0, -0.1))),
     ("bad_value", lambda: _raises(lambda: _t().update(0.0, 'a', -1.0))),
